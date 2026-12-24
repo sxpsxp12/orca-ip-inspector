@@ -1,0 +1,1017 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="color-scheme" content="light dark">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IP 检测</title>
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-P5nai/wv7nH3Fg5arWtbg4nVmXIx8blenAthKMTLdJA='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+  <style>
+/* Ayu defaults also cover an empty or partial Orca palette. */
+:root {
+  color-scheme: light;
+  --background: #fcfcfc;
+  --card: #f4f6f7;
+  --popover: #fafafa;
+  --foreground: #5c6166;
+  --popover-foreground: #6b7482;
+  --muted-foreground: #6b7482;
+  --primary: #f29718;
+  --primary-foreground: #5d3801;
+  --border: #6b7d8f1f;
+  --accent: #e8eaed;
+  --secondary: #e4e6e9;
+  --sidebar: #f8f9fa;
+  --ring: var(--primary);
+  --contrast: #111722;
+  --blue: #176696;
+  --green: #167249;
+  --amber: #884d00;
+  --pink: #b82f48;
+  --coverage: #00849e;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #242936;
+  --card: #1d222d;
+  --popover: #282e3b;
+  --foreground: #cccac2;
+  --popover-foreground: #8d95a3;
+  --muted-foreground: #8891a0;
+  --primary: #ffcc66;
+  --primary-foreground: #715722;
+  --border: #171b24;
+  --accent: #2d3445;
+  --secondary: #333947;
+  --sidebar: #1f2430;
+  --contrast: #fff;
+  --blue: #80cfff;
+  --green: #98dc98;
+  --amber: #ffd083;
+  --pink: #ffa6ae;
+  --coverage: #5ccfe6;
+}
+:root {
+  --surface: var(--card);
+  --deep: var(--background);
+  --footer: var(--sidebar);
+  --line: color-mix(in srgb, var(--border) 91%, var(--foreground));
+  --text: color-mix(in srgb, var(--foreground) 86%, var(--contrast));
+  --muted: color-mix(in srgb, var(--muted-foreground) 75%, var(--contrast));
+  --button-text: color-mix(in srgb, var(--primary-foreground) 80%, black);
+  --warning-fill: color-mix(in srgb, var(--amber) 8%, var(--popover));
+  font: 400 13px/1.45 -apple-system, BlinkMacSystemFont, system-ui, "PingFang SC", sans-serif;
+  font-synthesis: none;
+  background: var(--deep);
+  color: var(--text);
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { height: 100%; overflow: hidden; }
+body { margin: 0; display: flex; flex-direction: column; }
+main { container-type: inline-size; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.scroll-shell { --pad: clamp(16px, 3.1cqw, 40px); position: relative; flex: 1; min-height: 0; }
+.dashboard-scroll { height: 100%; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
+.dashboard-scroll::-webkit-scrollbar { display: none; }
+.dashboard-scroll:focus { outline: none; }
+.dashboard-content { display: flex; flex-direction: column; }
+.dashboard-content > * { flex-shrink: 0; }
+.scroll-rail { position: absolute; inset: 5px 2px 5px auto; width: 11px; pointer-events: none; }
+.scroll-thumb { position: absolute; top: 0; width: 100%; cursor: grab; touch-action: none; pointer-events: auto; }
+.scroll-thumb::before { content: ''; position: absolute; inset: 0 3px; border-radius: 999px; background: color-mix(in srgb, var(--foreground) 32%, transparent); }
+.scroll-thumb:hover::before, .scroll-thumb.is-dragging::before { background: color-mix(in srgb, var(--foreground) 58%, transparent); }
+.scroll-thumb.is-dragging { cursor: grabbing; }
+h1, h2, h3, p, ul { margin: 0; }
+h1, h2 { font-size: 15px; line-height: 1.25; font-weight: 600; }
+button { font: inherit; color: inherit; background: transparent; border: 0; cursor: pointer; }
+button:disabled { cursor: default; }
+button:focus-visible { outline: 2px solid color-mix(in srgb, var(--ring) 68%, var(--contrast)); outline-offset: -3px; }
+strong { font-weight: 600; }
+.muted { color: var(--muted); }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
+.good { color: var(--green); }
+.warn { color: var(--amber); }
+.bad { color: var(--pink); }
+.icon { flex: none; width: 19px; height: 19px; vertical-align: -.21em; }
+.sr-only { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
+
+.section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px 20px; }
+.section-head h2 { display: flex; align-items: center; gap: 12px; }
+.section-head h2 .icon { color: var(--blue); }
+.icon-button { color: var(--muted); display: inline-grid; place-items: center; min-height: 44px; min-width: 44px; border-radius: 7px; padding: 0; }
+.icon-button:hover:not(:disabled), .disclosure:hover { background-color: var(--accent); color: var(--text); }
+.icon-button:disabled { opacity: .55; }
+
+.hero {
+  --score: var(--blue);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px clamp(17px, 3cqw, 34px);
+  color: var(--text);
+  padding: 21px var(--pad);
+  background: linear-gradient(108deg, color-mix(in srgb, var(--score) 7%, var(--deep)), var(--deep) 49%);
+  border-bottom: 1px solid var(--line);
+  min-height: 157px;
+}
+.hero.good { --score: var(--green); }
+.hero.warn { --score: var(--amber); }
+.hero.bad { --score: var(--pink); }
+.gauge { position: relative; display: grid; align-content: center; justify-items: center; width: 116px; height: 116px; border-radius: 50%; }
+.gauge svg { position: absolute; inset: 0; width: 100%; fill: none; }
+.gauge circle { transform-origin: center; transform: rotate(-90deg); }
+.track { stroke: color-mix(in srgb, var(--score) 16%, var(--deep)); stroke-width: 7; }
+.arc { stroke: var(--score); stroke-width: 7; stroke-linecap: round; }
+.coverage-track { stroke: color-mix(in srgb, var(--coverage) 16%, var(--deep)); }
+.coverage-arc { stroke: var(--coverage); }
+.gauge:hover:not(:disabled), .gauge[aria-expanded="true"]:not(:disabled) { background: var(--accent); }
+.gauge-value { font: 500 32px/1 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.gauge-unit { color: var(--muted); font-weight: 400; font-size: 10px; line-height: 1; margin-top: 3px; }
+.hero h1 { font-size: clamp(19px, 2.4cqw, 25px); overflow-wrap: anywhere; }
+.grade-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; }
+.hero-copy > p { margin-top: 8px; color: var(--muted); }
+.delta > .icon { width: 15px; height: 15px; }
+.badges { display: flex; gap: 5px 18px; flex-wrap: wrap; margin-top: 8px; }
+.badges > span { display: inline-flex; gap: 6px; align-items: center; }
+.badges .icon { width: 16px; height: 16px; }
+.dot { width: 6px; height: 6px; border-radius: 100%; background: var(--muted); }
+.score-details { padding: 11px var(--pad) 13px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.score-summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; }
+.score-summary > strong { font-variant-numeric: tabular-nums; }
+.score-summary > strong span { color: var(--muted); font-weight: 400; }
+.score-summary > ul, .score-summary > p { grid-column: 1 / -1; }
+.score-summary ul, .score-rules ul { list-style: none; padding: 0; }
+.score-summary ul { border-radius: 8px; background: var(--warning-fill); padding: 2px 9px; }
+.score-summary li, .score-rules li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-block: 5px; }
+.score-summary li + li, .score-rules li + li { border-top: 1px solid var(--line); }
+.score-summary li strong, .score-rules .score-hit { color: var(--amber); }
+.score-summary li strong, .score-rules li > span:last-child { white-space: nowrap; }
+.score-rules { margin-top: 11px; }
+.score-rules h3 { font-size: 13px; font-weight: 600; }
+.score-rules > p { color: var(--muted); font-size: 12px; margin-block: 4px 6px; }
+.score-rules li { font-size: 12px; color: var(--muted); }
+.score-rules .score-grades { margin-block: 6px 0; }
+.hero-actions { display: flex; align-items: center; gap: 4px; }
+.hero-actions .mask, .history-head .close { min-width: 32px; min-height: 32px; }
+.hero-actions .mask .icon, .history-head .close .icon { width: 16px; height: 16px; }
+.primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 9px 20px; min-width: 148px; border-radius: 12px; background: var(--primary); color: var(--button-text); font-weight: 600; white-space: nowrap; }
+.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--primary) 86%, white); }
+.primary:disabled { background: var(--secondary); color: var(--text); }
+.primary:focus-visible { outline-color: var(--button-text); }
+.error, .notice { padding: 8px var(--pad); background: var(--deep); }
+.error { color: var(--pink); border-bottom: 1px solid var(--line); }
+.notice { color: var(--blue); }
+
+.network-grid, .risk-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; }
+.network-grid { background: var(--line); border-bottom: 1px solid var(--line); }
+.network-cell { min-width: 0; padding: 12px var(--pad) 14px; background: var(--surface); min-height: 99px; }
+.cell-head { color: var(--muted); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 7px; }
+.cell-head span, .risk-cols article p { display: inline-flex; align-items: center; gap: 8px; }
+.cell-head .icon, .risk-cols .icon { color: var(--blue); }
+.cell-head strong { font-size: 12px; font-weight: 500; }
+.cell-value { display: flex; align-items: center; gap: 3px; font-size: 17px; font-weight: 500; min-height: 33px; line-height: 1.3; }
+.cell-value span { min-width: 0; overflow-wrap: anywhere; }
+.copy { min-height: 32px; min-width: 33px; margin-block: -6px; }
+.copy .icon { width: 15px; height: 15px; }
+.network-cell p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.skeleton { width: min(50%, 130px); height: 14px; border-radius: 5px; background: var(--secondary); margin: 8px 0; }
+.skeleton.short { width: min(42%, 100px); height: 11px; }
+
+.risk { padding: 10px var(--pad) 17px; background: var(--deep); border-bottom: 1px solid var(--line); }
+.disclosure { min-height: 40px; border-radius: 6px; display: inline-flex; align-items: center; gap: 6px; }
+.disclosure .icon { width: 15px; height: 15px; }
+.disclosure[aria-expanded="true"] .icon { transform: rotate(180deg); }
+.link-button { color: var(--blue); font-weight: 500; padding-inline: 8px; margin-right: -5px; flex: none; }
+.risk-cols { margin: 4px calc(-1 * var(--pad)) 13px; }
+.risk-cols article { min-width: 0; padding: 1px var(--pad) 2px; }
+.risk-cols article + article { box-shadow: -1px 0 var(--line); }
+.risk-cols article p { color: var(--muted); }
+.risk-cols article strong { display: block; margin-top: 3px; font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
+.risk-cols .risk-location strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.registration { display: block; color: var(--muted); font-size: 12px; margin-top: 1px; }
+.risk-flags { padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); background: var(--line); gap: 1px; }
+.risk-flags li { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 42px; background: var(--popover); color: var(--muted); }
+.risk-flags .active { background: var(--warning-fill); font-weight: 500; }
+.risk-flags .good { color: var(--green); background: color-mix(in srgb, var(--green) 8%, var(--popover)); }
+.risk-flags .warn { color: var(--amber); }
+.risk-table { width: 100%; table-layout: fixed; border-collapse: collapse; margin-top: 12px; }
+.risk-table th, .risk-table td { border-top: 1px solid var(--line); padding: 7px 8px 7px 0; text-align: left; overflow-wrap: anywhere; }
+.risk-table thead { color: var(--muted); }
+.risk-table thead th { font-weight: 500; }
+
+.services { padding: 16px var(--pad) 19px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.section-head.wrap, .services-title { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 13px; }
+.services-title p, .services .section-head > span { font-size: 12px; }
+.services-title p { color: var(--muted); }
+.service-group { display: grid; grid-template-columns: 69px minmax(0, 1fr); align-items: center; gap: 13px; margin-top: 10px; }
+.service-group h3 { font-size: 12px; font-weight: 500; color: var(--muted); }
+.service-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 11px; }
+.service-card { position: relative; min-width: 0; min-height: 68px; padding: 9px 10px; display: flex; align-items: center; gap: 8px; text-align: left; border-radius: 11px; border: 1px solid var(--line); overflow: hidden; background: var(--popover); color: var(--text); }
+.service-card:hover:not(:disabled) { border-color: var(--blue); background-color: var(--accent); }
+.service-card.bad { background-color: color-mix(in srgb, var(--pink) 8%, var(--popover)); border-color: color-mix(in srgb, var(--pink) 40%, var(--popover)); }
+.service-card.warn { background-color: var(--warning-fill); border-color: color-mix(in srgb, var(--amber) 40%, var(--popover)); }
+.brand { width: clamp(21px, 3.2cqw, 32px); height: clamp(21px, 3.2cqw, 32px); flex: none; color: var(--text); }
+.service-content { display: grid; flex: 1; min-width: 0; gap: 2px; }
+.service-top, .service-bottom { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 5px; }
+.service-top > :first-child, .service-bottom > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.service-top .pill, .service-bottom .pill { justify-self: end; }
+.service-top strong { font-size: clamp(12px, 1.6cqw, 16px); line-height: 1.25; }
+.service-status { color: var(--muted); font-size: 12px; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.service-card.bad .service-status { color: var(--pink); font-weight: 500; }
+.service-card.warn .service-status { color: var(--amber); font-weight: 500; }
+.pill { font-size: 10px; line-height: 1.25; border-radius: 4px; background: var(--secondary); color: color-mix(in srgb, var(--popover-foreground) 65%, var(--contrast)); padding: 2px 5px; white-space: nowrap; }
+.pill.region { color: var(--amber); background: color-mix(in srgb, var(--amber) 12%, var(--popover)); }
+.latency-bar { position: absolute; left: 0; bottom: 0; height: 2px; width: var(--latency); background: var(--green); }
+.service-card.warn .latency-bar { background: var(--amber); }
+
+.history { padding: 4px var(--pad); background: var(--footer); color: var(--muted); }
+.history-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.history-head .disclosure { margin-left: -6px; }
+.history-head .close { margin-inline-end: -5px; }
+.history p, .history-actions { padding: 7px 0; }
+.history ul { list-style: none; padding: 0; }
+.history li { display: grid; grid-template-columns: .9fr .5fr 1fr 1.6fr; gap: 4px 12px; overflow-wrap: anywhere; border-top: 1px solid var(--line); padding-block: 8px; }
+.history-actions { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.history-actions button { min-height: 35px; padding: 4px 9px; border: 1px solid var(--line); border-radius: 6px; }
+.history-actions button:hover { background: var(--accent); }
+
+@container (min-width: 1230px) {
+  .scroll-shell { font-size: 15px; }
+  h1, h2 { font-size: 18px; }
+  .hero { min-height: 181px; }
+  .gauge { width: 133px; height: 133px; }
+  .gauge-value { font-size: 38px; }
+  .network-cell { min-height: 116px; padding-block: 16px; }
+  .cell-value { font-size: 20px; }
+  .service-card { min-height: 82px; padding-inline: 13px; }
+  .risk { padding-bottom: 21px; }
+  .risk-flags li { min-height: 49px; }
+}
+@container (max-width: 850px) {
+  .service-group { grid-template-columns: 1fr; gap: 4px; margin-top: 12px; }
+  .service-grid { gap: 7px; }
+}
+@container (max-width: 655px) {
+  .hero { grid-template-columns: 83px minmax(0, 1fr); padding-block: 15px; }
+  .gauge { width: 83px; height: 83px; }
+  .gauge-value { font-size: 24px; }
+  .gauge-unit { font-size: 12px; margin-top: 2px; }
+  .hero-actions { grid-column: 2; justify-self: start; }
+  .network-grid, .service-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .risk-cols { margin-inline: 0; }
+  .risk-cols article { padding-inline: 9px; }
+  .risk-cols article:first-child { padding-left: 0; }
+  .risk-cols article p, .risk-cols article strong, .risk-table { font-size: 13px; }
+  .risk-cols .icon { width: 14px; height: 14px; }
+  .risk-flags { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .service-card { min-height: 58px; }
+  .history li { grid-template-columns: 1fr 1fr; }
+}
+@container (max-width: 420px) {
+  .cell-head .icon { width: 15px; height: 15px; }
+  .cell-head, .cell-head strong, .network-cell p { font-size: 12px; }
+  .cell-value { font-size: 15px; }
+  .risk .section-head { align-items: flex-start; flex-wrap: wrap; }
+  .risk .section-head > * { margin: 0; }
+  .risk-cols article p { gap: 4px; }
+}
+
+@container (min-width: 656px) and (max-width: 960px) {
+  .scroll-shell { --pad: clamp(16px, 2.75cqw, 25px); }
+  .hero { min-height: 108px; padding-block: 10px; gap: 10px 15px; }
+  .gauge { width: 86px; height: 86px; }
+  .gauge-value { font-size: 24px; }
+  .hero h1 { font-size: 20px; }
+  .hero-copy > p, .badges { margin-top: 5px; }
+  .primary { min-width: 104px; min-height: 38px; padding-inline: 11px; }
+  .network-cell { min-height: 73px; padding-block: 8px; }
+  .cell-value { min-height: 25px; font-size: 16px; }
+  .risk { padding-block: 5px 11px; }
+  .risk-cols { margin-top: 2px; margin-bottom: 9px; }
+  .risk-cols article strong { font-size: 13px; }
+  .risk-flags li { min-height: 34px; }
+  .services { padding-top: 11px; padding-bottom: 12px; }
+  .service-group { grid-template-columns: 58px minmax(0, 1fr); gap: 10px; margin-top: 9px; }
+  .service-grid { gap: 9px; }
+  .service-card { min-height: 56px; padding: 7px 9px; gap: 7px; }
+  .brand { width: 21px; height: 21px; }
+}
+
+@container (min-width: 515px) and (max-width: 655px) {
+  .scroll-shell { --pad: 15px; }
+  .hero {
+    position: relative;
+    grid-template-columns: 72px minmax(0, 1fr);
+    gap: 10px;
+    min-height: 104px;
+    padding-block: 10px;
+  }
+  .gauge { width: 72px; height: 72px; }
+  .gauge-value { font-size: 22px; }
+  .hero h1 { font-size: 19px; }
+  .grade-row { min-height: 33px; padding-inline-end: 132px; gap: 3px 10px; }
+  .hero-copy > p, .badges { margin-top: 4px; }
+  .hero-copy > p { font-size: 12px; }
+  .badges { font-size: 12px; gap: 3px 9px; }
+  .badges > span { gap: 4px; }
+  .hero-actions { position: absolute; top: 10px; inset-inline-end: var(--pad); grid-column: auto; }
+  .primary {
+    min-width: 0;
+    min-height: 34px;
+    padding: 5px 9px;
+    gap: 5px;
+    border-radius: 9px;
+  }
+  .primary .icon { width: 16px; height: 16px; }
+  .network-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .network-cell { min-height: 64px; padding-block: 6px; }
+  .cell-head { flex-wrap: nowrap; gap: 4px; }
+  .cell-head span { min-width: 0; gap: 4px; white-space: nowrap; }
+  .cell-head .icon { width: 15px; height: 15px; }
+  .cell-head strong { white-space: nowrap; }
+  .cell-value { min-height: 24px; gap: 2px; font-size: 15px; }
+  .cell-value.ipv4 { font-size: 13px; }
+  .cell-value.ipv4 span { white-space: nowrap; }
+  .copy { min-width: 20px; min-height: 26px; }
+  .copy .icon { width: 13px; height: 13px; }
+  .network-cell p { font-size: 12px; }
+  .risk { padding-block: 5px 10px; }
+  .risk-cols { margin: 1px calc(-1 * var(--pad)) 8px; }
+  .risk-cols article, .risk-cols article:first-child { padding-inline: var(--pad); }
+  .risk-cols article p { gap: 5px; }
+  .risk-flags { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .risk-flags li { min-height: 32px; gap: 4px; }
+  .risk-flags .icon { width: 15px; height: 15px; }
+  .services { padding-block: 8px 9px; }
+  .service-group { grid-template-columns: 52px minmax(0, 1fr); gap: 7px; margin-top: 7px; }
+  .service-grid { gap: 7px; }
+  .service-card { min-height: 47px; padding: 5px 8px; gap: 7px; }
+  .brand { width: 20px; height: 20px; }
+  .history { padding-block: 2px; }
+  .history-head .disclosure { min-height: 38px; }
+}
+
+</style>
+</head>
+<body>
+  <main id="dashboard"></main>
+  <script>(() => {
+  const modules = { "./model.js": function(module, exports, require) {
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.riskFlags = exports.scoreRules = exports.groups = exports.sources = exports.networks = void 0;
+exports.redact = redact;
+exports.isAddress = isAddress;
+exports.networks = [
+    ['国内直连 IP', 'pin'], ['海外出口 IP', 'globe'], ['局域网 IP', 'laptop'],
+    ['IPv6', 'network'], ['DNS 解析 IP', 'server'], ['系统代理', 'route'],
+];
+exports.sources = ['ipapi.is', 'IPinfo', 'proxycheck.io', 'Scamalytics'];
+exports.groups = [
+    { name: '海外常用', sites: [['google', 'Google'], ['youtube', 'YouTube'], ['github', 'GitHub'], ['cloudflare', 'Cloudflare']] },
+    { name: '海外 AI', sites: [['antigravity', 'Antigravity'], ['codex', 'Codex'], ['claude', 'Claude'], ['grok', 'Grok']] },
+];
+// Labels match Report.deductions from risk.ts, including for cached reports.
+exports.scoreRules = [
+    ['机房', 15, 'IP 被标记为机房'],
+    ['代理或 VPN', 18, 'IP 被标记为代理或 VPN'],
+    ['滥用或高风险', 35, 'Tor、滥用或风险源评分达到 75/100'],
+    ['Google 地区不同', 7, 'Google 识区与出口归属地不同'],
+    ['Google 验证', 8, 'Google 要求验证'],
+    ['DNS 地区不同', 8, 'DNS 地区与出口归属地不同'],
+    ['IPv6 路由', 12, 'IPv6 可能绕过代理'],
+    ['响应偏慢', 5, '海外出口响应超过 300 ms'],
+    ['线路抖动', 4, '同一出口有效样本的耗时极差超过 100 ms'],
+    ['海外服务超时', 5, '至少一个海外服务超时'],
+];
+exports.riskFlags = [
+    ['代理', 'route'], ['VPN', 'lock'], ['Tor', 'eyeOff'], ['机房', 'server'], ['滥用', 'warning'],
+];
+// Worker address values are canonical literals. Mask address substrings in other
+// report fields too, including compressed IPv6 and IPv4-embedded IPv6.
+const addressPattern = /(?=[\da-f:.]*:[\da-f:.]*:)[\da-f:.]*:[\da-f:.]+|(?:\d{1,3}\.){3}\d{1,3}/gi;
+function redact(text) {
+    return text.replace(addressPattern, '••••');
+}
+function isAddress(text) {
+    return text !== '••••' && redact(text) === '••••';
+}
+
+},
+"./icons.js": function(module, exports, require) {
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.icon = icon;
+exports.brand = brand;
+const glyphs = {
+    target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="m12 12 7-7m-1-2v3h3"/>',
+    close: '<path d="m6 6 12 12M18 6 6 18"/>',
+    eye: '<path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/>',
+    eyeOff: '<path d="m3 3 18 18M8 7a11 11 0 0 1 4-1c6 0 10 6 10 6a17 17 0 0 1-3 3M6 8a19 19 0 0 0-4 4s4 6 10 6a11 11 0 0 0 4-1"/>',
+    refresh: '<path d="M20 11a8 8 0 1 0-2 7m2-13v6h-6"/>',
+    history: '<path d="M3 12a9 9 0 1 1 3 6m-3-2v-5h5m4-4v5l3 2"/>',
+    pin: '<path d="M19 9c0 5-7 12-7 12S5 14 5 9a7 7 0 1 1 14 0Z"/><circle cx="12" cy="9" r="2.5"/>',
+    globe: '<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>',
+    laptop: '<rect x="5" y="4" width="14" height="12" rx="2"/><path d="m5 16-3 4h20l-3-4"/>',
+    network: '<rect x="9" y="2" width="6" height="5" rx="1"/><rect x="2" y="16" width="6" height="5" rx="1"/><rect x="16" y="16" width="6" height="5" rx="1"/><path d="M12 7v4m7 5v-5H5v5"/>',
+    server: '<rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h.01M7 17.5h.01M11 6.5h6m-6 11h6"/>',
+    route: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="19" r="3"/><path d="M15 5H7a3.5 3.5 0 0 0 0 7h10a3.5 3.5 0 0 1 0 7H9"/>',
+    copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 4H6a2 2 0 0 0-2 2v10"/>',
+    shield: '<path d="M12 2 4 6v5c0 5 4 9 8 11 4-2 8-6 8-11V6l-8-4Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
+    layers: '<path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/>',
+    check: '<path d="m5 12 4 4L19 6"/>',
+    lock: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/>',
+    warning: '<path d="M12 3 2.5 20h19L12 3Zm0 6v4m0 3v.5"/>',
+    activity: '<path d="M2 12h5l3-7 4 14 3-7h5"/>',
+    chevron: '<path d="m6 9 6 6 6-6"/>',
+};
+function icon(name) {
+    return `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${glyphs[name] ?? ''}</svg>`;
+}
+const brands = {
+    google: '<path fill="#4285f4" d="M21.6 12.2c0-.7-.1-1.4-.2-2.1H12v4h5.4a4.8 4.8 0 0 1-2 3v2.5h3.3c1.9-1.8 2.9-4.3 2.9-7.4Z"/><path fill="#34a853" d="M12 22c2.7 0 5-.9 6.7-2.4l-3.3-2.5c-.9.6-2 .9-3.4.9-2.6 0-4.8-1.8-5.6-4.1H3v2.6A10 10 0 0 0 12 22Z"/><path fill="#fbbc05" d="M6.4 13.9a6 6 0 0 1 0-3.8V7.5H3a10 10 0 0 0 0 9l3.4-2.6Z"/><path fill="#ea4335" d="M12 6c1.5 0 2.8.5 3.8 1.5l2.9-2.9A9.6 9.6 0 0 0 12 2a10 10 0 0 0-9 5.5l3.4 2.6A6 6 0 0 1 12 6Z"/>',
+    youtube: '<rect x="1" y="4.5" width="22" height="15" rx="4" fill="#ff003c"/><path d="m10 8.5 6 3.5-6 3.5Z" fill="#fff"/>',
+    github: '<path fill="currentColor" d="M12 1a11 11 0 0 0-3.5 21.4c.55.1.75-.24.75-.53v-2c-3.06.66-3.71-1.3-3.71-1.3-.5-1.27-1.22-1.61-1.22-1.61-1-.68.08-.67.08-.67 1.11.08 1.7 1.14 1.7 1.14.98 1.69 2.59 1.2 3.22.92.1-.71.38-1.2.7-1.48-2.44-.28-5.01-1.22-5.01-5.44 0-1.2.43-2.18 1.13-2.95-.11-.28-.49-1.4.1-2.91 0 0 .93-.3 3.03 1.13a10.5 10.5 0 0 1 5.51 0c2.1-1.43 3.03-1.13 3.03-1.13.6 1.51.22 2.63.1 2.91.7.77 1.13 1.75 1.13 2.95 0 4.23-2.57 5.16-5.02 5.43.4.34.75 1.01.75 2.04v2.99c0 .3.2.64.76.53A11 11 0 0 0 12 1Z"/>',
+    cloudflare: '<path fill="#ff8726" d="M2 17a3 3 0 0 1 2.7-3 4.2 4.2 0 0 1 3.8-3 5.8 5.8 0 0 1 11.3 2.1L18 17H2Z"/><path fill="#ffab52" d="M19 17l1.3-3.8a3.5 3.5 0 0 1 3.2 3.8H19Z"/>',
+    antigravity: '<defs><linearGradient id="ag" x1="0" x2="0" y1="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#ff766c"/><stop offset=".25" stop-color="#ffba62"/><stop offset=".52" stop-color="#5dd9a7"/><stop offset=".8" stop-color="#50a4ff"/><stop offset="1" stop-color="#7578ff"/></linearGradient></defs><path fill="url(#ag)" d="M1 22c4-2 5-11 7-17 1.7-5 6.3-5 8 0 2 6 3 15 7 17-4 .5-7-3.5-9-8-1.3-3-2.7-3-4 0-2 4.5-5 8.5-9 8Z"/>',
+    codex: '<g fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"><path id="knot" d="M11.8 9.3V5.5l5.3-3a4.7 4.7 0 0 1 2.9 6.8l-4.8 2.8"/><use href="#knot" transform="rotate(60 12 12)"/><use href="#knot" transform="rotate(120 12 12)"/><use href="#knot" transform="rotate(180 12 12)"/><use href="#knot" transform="rotate(240 12 12)"/><use href="#knot" transform="rotate(300 12 12)"/></g>',
+    claude: '<path stroke="#f18a6b" stroke-width="1.9" stroke-linecap="round" d="M12 2v20M2 12h20M5 5l14 14M5 19 19 5M8 3l8 18M3 16l18-8"/>',
+    grok: '<path fill="currentColor" d="M22 2 10 12l4 1 8-11ZM2 22l12-10-4-1-8 11Z"/><path d="M6 17a8 8 0 0 1 11-11m1 1A8 8 0 0 1 7 18" fill="none" stroke="currentColor" stroke-width="1.8"/>',
+    qq: '<path fill="#53abff" d="M12 1.6c-4.2 0-6.6 3.5-6.5 8.5-1.2 1.6-2.8 5.9-1.7 7.2.5.5 1.1-.1 1.7-.8.6 1.6 1.3 2.4 2 3.1-1.6.6-2.3 1.3-1.7 2 .8.8 3.7.6 6.2.6s5.4.2 6.2-.6c.6-.7-.1-1.4-1.7-2 .7-.7 1.4-1.5 2-3.1.6.7 1.2 1.3 1.7.8 1.1-1.3-.5-5.6-1.7-7.2C18.6 5.1 16.2 1.6 12 1.6Z"/>',
+    aliyun: '<path d="M8 6H5a3 3 0 0 0-3 3v6a3 3 0 0 0 3 3h3m8-12h3a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3h-3m-7-6h6" fill="none" stroke="#ff8a39" stroke-width="2.5" stroke-linecap="round"/>',
+    bili: '<rect x="2.5" y="7" width="19" height="14" rx="4" fill="none" stroke="#f579a3" stroke-width="2"/><path d="m7 3 4 4m6-4-4 4m-5 6v2m8-2v2" fill="none" stroke="#f579a3" stroke-width="2" stroke-linecap="round"/>',
+    kimi: '<path fill="currentColor" d="M2 3h4v8l9-8h5l-9.5 9L20 21h-5l-9-8v8H2Z"/><circle fill="#57b5ff" cx="22" cy="3" r="2"/>',
+};
+function brand(name) {
+    return `<svg class="brand" viewBox="0 0 24 24" aria-hidden="true">${brands[name] ?? ''}</svg>`;
+}
+
+},
+"./appearance.js": function(module, exports, require) {
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
+const page = document.documentElement;
+let theme = { mode: 'system' };
+let applied = [];
+function updatePalette() {
+    const mode = theme.mode === 'system' ? (systemDark.matches ? 'dark' : 'light') : theme.mode;
+    page.dataset.theme = mode;
+    // Remove overrides omitted in the next palette.
+    const palette = theme[mode] ?? {};
+    for (const key of applied)
+        page.style.removeProperty(key);
+    applied = Object.keys(palette);
+    for (const key of applied)
+        page.style.setProperty(key, palette[key]);
+}
+window.applyOrcaTheme = next => {
+    theme = next;
+    updatePalette();
+};
+systemDark.addEventListener('change', () => {
+    if (theme.mode === 'system')
+        updatePalette();
+});
+updatePalette();
+
+},
+"./scrollbar.js": function(module, exports, require) {
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.mountScrollbar = mountScrollbar;
+// Keep native scrolling for wheel, trackpad and keyboard. The rail only paints
+// and drags the thumb, so macOS's always-show setting cannot add a second bar.
+function mountScrollbar(viewport, content, rail, thumb) {
+    let maximum = 0;
+    let travel = 0;
+    let drag;
+    function position() {
+        const offset = maximum ? travel * Math.max(0, Math.min(1, viewport.scrollTop / maximum)) : 0;
+        thumb.style.transform = `translateY(${offset}px)`;
+    }
+    function measure() {
+        const visible = viewport.clientHeight;
+        const total = viewport.scrollHeight;
+        maximum = total - visible;
+        rail.hidden = maximum <= 0 || visible <= 10;
+        if (rail.hidden)
+            return;
+        const height = rail.clientHeight;
+        const length = Math.min(height, Math.max(28, Math.round(height * visible / total)));
+        travel = height - length;
+        thumb.style.height = length + 'px';
+        position();
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(viewport);
+    observer.observe(content);
+    viewport.addEventListener('scroll', position, { passive: true });
+    thumb.addEventListener('pointerdown', event => {
+        if (event.button !== 0 || !event.isPrimary || rail.hidden || travel <= 0)
+            return;
+        event.preventDefault();
+        thumb.setPointerCapture(event.pointerId);
+        drag = { id: event.pointerId, y: event.clientY, scroll: viewport.scrollTop };
+        thumb.classList.add('is-dragging');
+    });
+    thumb.addEventListener('pointermove', event => {
+        if (drag?.id !== event.pointerId || travel <= 0)
+            return;
+        viewport.scrollTop = drag.scroll + (event.clientY - drag.y) * maximum / travel;
+    });
+    thumb.addEventListener('lostpointercapture', () => {
+        drag = undefined;
+        thumb.classList.remove('is-dragging');
+    });
+    thumb.addEventListener('wheel', event => {
+        event.preventDefault();
+        const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientHeight : 1;
+        viewport.scrollTop += event.deltaY * unit;
+    }, { passive: false });
+}
+
+},
+"./view.js": function(module, exports, require) {
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.mountDashboard = mountDashboard;
+const icons_ts_1 = require("./icons.js");
+const scrollbar_ts_1 = require("./scrollbar.js");
+const model_ts_1 = require("./model.js");
+const unknown = '未知';
+const date = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'short' });
+const html = (value) => value.replace(/[&<>"']/g, char => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+}[char] ?? char));
+const text = (value, masked) => html(masked ? (0, model_ts_1.redact)(value || unknown) : value || unknown);
+const ms = (value) => value != null && Number.isFinite(value) && value >= 0 ? Math.round(value) : null;
+const disable = (condition) => condition ? ' disabled' : '';
+const toggle = (opened) => `aria-expanded="${opened}"`;
+const time = (value) => Number.isFinite(value) ? date.format(value) : unknown;
+function scoreDetails(report, masked) {
+    const deductions = report.score == null ? [] : report.deductions;
+    return `<section id="score-details" class="score-details" aria-labelledby="score-details-title">
+    <div class="score-summary">
+      <h2 id="score-details-title">本次扣分</h2>
+      ${report.score == null ? '<span class="muted">本次未出分</span>' : `<strong>${report.score}<span> / 100</span></strong>`}
+      ${deductions.length ? `<ul>${deductions.map(item => {
+        const match = /^(.*?)\s+[−-]\s*(\d+)$/.exec(item);
+        return `<li><span>${text(match?.[1] ?? item, masked)}</span>${match ? `<strong>−${match[2]} 分</strong>` : ''}</li>`;
+    }).join('')}</ul>` : `<p class="muted">${report.score == null ? '出分条件见下方评分标准。' : '本次未触发扣分项。'}</p>`}
+    </div>
+    <div class="score-rules">
+      <h3>评分标准</h3>
+      <p>获取海外出口 IP，且至少 2 个数据源提供有效风险信息后出分。满分 100，命中的扣分项累加，最低 0 分。</p>
+      <ul>${model_ts_1.scoreRules.map(([reason, points, label]) => {
+        const hit = deductions.includes(reason + ' −' + points) || deductions.includes(reason + ' -' + points);
+        return `<li class="${hit ? 'score-hit' : ''}"><span>${label}${hit ? '<span class="sr-only">，本次命中</span>' : ''}</span><span>−${points}</span></li>`;
+    }).join('')}</ul>
+      <p class="score-grades">85–100 良好 · 65–84 一般 · 0–64 风险较高</p>
+    </div>
+  </section>`;
+}
+function hero(screen) {
+    const { report, history, masked } = screen.state;
+    const scanning = screen.task === 'scan';
+    const loading = screen.task === 'load';
+    const score = !scanning && report?.score != null ? report.score : null;
+    const canShowScore = Boolean(report && !scanning);
+    const available = canShowScore ? report?.sources.filter(item => item.available).length ?? 0 : 0;
+    const coverage = Math.min(100, 100 * available / model_ts_1.sources.length);
+    const gaugeLabel = score == null ? '暂无评分' : '评分 ' + score + ' 分';
+    const gaugeDetail = canShowScore ? `，${available}/${model_ts_1.sources.length} 个风险数据源可用，查看评分明细` : '';
+    const tone = score == null ? 'neutral' : score >= 85 ? 'good' : score >= 65 ? 'warn' : 'bad';
+    const previous = report && history.find(item => item.at < report.at);
+    const delta = score != null && previous && previous.score != null ? score - previous.score : null;
+    const title = scanning ? '正在检测 IP…' : loading ? '正在读取记录…' : report?.grade || '检查网络出口';
+    const sub = scanning ? '正在检查出口、风险数据和服务连通性。'
+        : report ? '外环评分 · 内环风险源覆盖 · 点击查看明细'
+            : '检查公网出口、DNS、IPv6、IP 风险和服务连通性。点击检测才会访问外部服务。';
+    const scanLabel = scanning ? '检测中' : report ? '重新检测' : '开始检测';
+    const retry = screen.error && !report && !scanning && !loading;
+    return `<section class="hero ${tone}" aria-labelledby="grade">
+    <button type="button" class="gauge" data-action="score" ${toggle(screen.scoreOpen)}
+      aria-controls="score-details" title="${gaugeLabel + gaugeDetail}" aria-label="${gaugeLabel + gaugeDetail}"${disable(!canShowScore)}>
+      <svg viewBox="0 0 120 120" aria-hidden="true">
+        <circle class="track" cx="60" cy="60" r="52"/>
+        <circle class="track coverage-track" cx="60" cy="60" r="42"/>
+        ${score != null && score > 0 ? `<circle class="arc" cx="60" cy="60" r="52" pathLength="100" stroke-dasharray="${score} 100"/>` : ''}
+        ${coverage > 0 ? `<circle class="arc coverage-arc" cx="60" cy="60" r="42" pathLength="100" stroke-dasharray="${coverage} 100"/>` : ''}
+      </svg>
+      <span class="gauge-value">${score ?? '—'}</span><span class="gauge-unit">/ 100</span>
+    </button>
+    <div class="hero-copy" aria-live="polite">
+      <div class="grade-row"><h1 id="grade">${html(title)}</h1>
+        ${delta != null && previous ? `<span class="delta ${delta < 0 ? 'warn' : 'good'}" title="上次检测于 ${html(time(previous.at))}">${(0, icons_ts_1.icon)('history')} 较上次 ${delta >= 0 ? '+' : ''}${delta} 分</span>` : ''}
+      </div>
+      <p>${html(sub)}</p>
+      ${report?.badges.length ? `<div class="badges">${report.badges.map(badge => {
+        const tone = /一致|出口 IP 相同/.test(badge) ? 'good' : /Google 地区不同|DNS 地区不同|抖动|绕过/.test(badge) ? 'warn' : '';
+        return `<span class="${tone}">${tone ? (0, icons_ts_1.icon)(tone === 'good' ? 'check' : 'warning') : '<i class="dot"></i>'}${text(badge, masked)}</span>`;
+    }).join('')}</div>` : ''}
+    </div>
+    <div class="hero-actions">
+      <button type="button" class="icon-button mask" data-action="mask" aria-label="${masked ? '显示 IP' : '隐藏 IP'}"
+        title="${masked ? '显示 IP' : '隐藏 IP'}" aria-pressed="${masked}"${disable(Boolean(screen.task))}>${(0, icons_ts_1.icon)(masked ? 'eyeOff' : 'eye')}</button>
+      <button type="button" class="primary" data-action="${retry ? 'load' : 'scan'}"${disable(Boolean(screen.task))}>
+        ${(0, icons_ts_1.icon)('refresh')}${retry ? '重试读取' : scanLabel}
+      </button>
+    </div>
+  </section>`;
+}
+function networkGrid(report, masked, scanning) {
+    return `<section class="network-grid" aria-label="出口与路由">
+    ${model_ts_1.networks.map(([name, symbol]) => {
+        const record = report?.network.find(item => item.name === name || (name === '系统代理' && item.name === '代理'));
+        const latency = ms(record?.ms);
+        const dns = name === 'DNS 解析 IP' ? report?.badges.find(item => item.startsWith('DNS 地区')) : '';
+        const possibleTunnel = name === '系统代理' && record?.value === '疑似透明分流';
+        const address = record?.value || '';
+        const isIp = (0, model_ts_1.isAddress)(address);
+        const family = isIp ? (address.includes(':') ? 'mono' : 'mono ipv4') : '';
+        const detail = text(record?.detail, masked);
+        const value = text(record?.value, masked);
+        const waiting = scanning && (!record || /^(未获取|未知)$/.test(record.value));
+        return `<article class="network-cell">
+        <div class="cell-head"><span>${(0, icons_ts_1.icon)(symbol)}${name}</span>
+          ${latency != null ? `<strong class="mono ${latency > 300 ? 'warn' : 'good'}">${latency} ms</strong>`
+            : dns ? `<strong class="${dns.endsWith('一致') ? 'good' : 'warn'}">${text(dns.replace('DNS ', ''), masked)}</strong>`
+                : possibleTunnel ? '<strong class="warn">疑似 TUN</strong>' : ''}
+        </div>
+        ${waiting ? '<div class="skeleton" aria-label="检测中"></div><div class="skeleton short"></div>' :
+            `<div class="cell-value ${family}"><span>${value}</span>
+          ${isIp && !masked ? `<button type="button" class="icon-button copy" data-action="copy" data-id="${name}" title="复制 ${name}" aria-label="复制 ${name}">${(0, icons_ts_1.icon)('copy')}</button>` : ''}
+        </div><p title="${detail}">${detail}</p>`}
+      </article>`;
+    }).join('')}
+  </section>`;
+}
+function riskSection(report, masked, open) {
+    const available = report?.sources.filter(item => item.available).length ?? 0;
+    const flags = report?.flags ?? [];
+    const unmarked = available > 0 && flags.length === 0;
+    const highRisk = flags.includes('高风险');
+    const fullLocation = report?.location;
+    const shortLocation = fullLocation?.split(/(?:[\s·,]+)?\bAS\d+\b/i, 1)[0].trim();
+    const normalizedLocation = shortLocation?.replace(/^([A-Z]{2})(?:\s*·\s*|\s+)(?=\S)/, '$1 · ');
+    const location = text(normalizedLocation || fullLocation, masked);
+    const locationDetail = text(fullLocation, masked);
+    const google = report?.google || unknown;
+    const offset = report?.badges.some(item => item.startsWith('Google 地区不同'));
+    return `<section class="risk" aria-labelledby="risk-title">
+    <div class="section-head">
+      <h2 id="risk-title">${(0, icons_ts_1.icon)('shield')} IP 类型与风险标记</h2>
+      <button type="button" data-action="risk" class="link-button disclosure" ${toggle(open)} aria-controls="risk-details">
+        ${open ? '收起' : available + '/' + model_ts_1.sources.length + ' 个数据源可用'}${(0, icons_ts_1.icon)('chevron')}
+      </button>
+    </div>
+    <div class="risk-cols">
+      <article><p>${(0, icons_ts_1.icon)('layers')}网络类型</p><strong class="${report?.nature.includes('住宅') ? 'good' : ''}">${text(report?.nature, masked)}</strong></article>
+      <article class="risk-location"><p>${(0, icons_ts_1.icon)('pin')}注册地与定位</p>
+        <strong title="${locationDetail}">${location}</strong>
+        <span class="registration">注册地未知</span>
+      </article>
+      <article><p>${(0, icons_ts_1.icon)('globe')}Google 识区</p><strong class="${offset ? 'warn' : ''}">${text(google, masked)}${offset ? ' · 地区偏移' : ''}</strong></article>
+    </div>
+    <ul class="risk-flags" aria-label="风险标记">
+      <li class="${unmarked ? 'good active' : highRisk ? 'warn active' : ''}">${(0, icons_ts_1.icon)(highRisk ? 'warning' : 'check')}${unmarked ? '未标记' : highRisk ? '高风险' : flags.length ? '已标记' : '风险未知'}</li>
+      ${model_ts_1.riskFlags.map(([label, symbol]) => {
+        const marked = flags.includes(label);
+        return `<li class="${marked ? 'warn active' : ''}">${(0, icons_ts_1.icon)(symbol)}${label}${marked ? '<span class="sr-only">，已标记</span>' : ''}</li>`;
+    }).join('')}
+    </ul>
+    ${open ? `<table id="risk-details" class="risk-table"><thead><tr><th scope="col">数据源</th><th scope="col">类型</th><th scope="col">判定</th><th scope="col">归属</th></tr></thead>
+      <tbody>${model_ts_1.sources.map(name => {
+        const item = report?.sources.find(source => source.name === name);
+        const tone = item?.flags.length ? 'bad' : item?.available ? 'good' : item ? 'warn' : '';
+        return `<tr><th scope="row" class="mono">${name}</th><td>${text(item?.type === '—' ? undefined : item?.type, masked)}</td>
+          <td class="${tone}">${text(item?.verdict, masked)}</td><td>${text(item?.location, masked)}</td></tr>`;
+    }).join('')}</tbody></table>` : ''}
+  </section>`;
+}
+function serviceCard(id, name, item, screen) {
+    const elapsed = ms(item?.ms);
+    const pending = screen.task === id;
+    const tone = item?.level === 'bad' ? 'bad' : item?.level === 'warn' || (elapsed != null && elapsed > 300) ? 'warn' : item ? 'ok' : 'neutral';
+    const redirected = item?.status === '重定向';
+    const showTime = !pending && elapsed != null && (item?.status === '正常' || redirected);
+    const headline = pending || (!item && screen.task === 'scan') ? '检测中…'
+        : showTime ? elapsed + ' ms' : item?.status || unknown;
+    const { masked } = screen.state;
+    const details = [`重测 ${name}`, item?.status || unknown, elapsed == null ? '' : elapsed + ' ms',
+        redirected && item.code >= 300 && item.code < 400 && 'HTTP ' + item.code,
+        redirected && '仅检测首次响应，未继续跳转',
+        item?.region && '地区 ' + item.region, item?.route && '路径 ' + item.route].filter(Boolean).join(' · ');
+    return `<button type="button" class="service-card ${tone}" data-action="retest" data-id="${id}"
+      aria-label="${text(details, masked)}" title="${text(details, masked)}"${disable(Boolean(screen.task) || !item)}>
+    ${(0, icons_ts_1.brand)(id)}
+    <span class="service-content"><span class="service-top"><strong>${name}</strong>
+      ${item?.region ? `<small class="pill region">地区 ${text(item.region, masked)}</small>` : ''}</span>
+      <span class="service-bottom"><span class="service-status">${showTime ? `<span class="mono">${headline}</span>` : text(headline, masked)}${showTime && redirected ? ' · 重定向' : ''}</span>
+      ${item ? `<small class="pill">${text(item.route, masked)}</small>` : ''}</span>
+    </span>
+    ${elapsed != null && !pending && tone !== 'bad' ? `<span class="latency-bar" style="--latency:${Math.max(14, Math.min(100, 100 * elapsed / 500))}%"></span>` : ''}
+  </button>`;
+}
+function services(screen) {
+    const cached = screen.state.report?.services ?? [];
+    const visible = model_ts_1.groups.map(group => ({
+        name: group.name,
+        sites: group.sites.map(([id, name]) => ({ id, name, item: cached.find(service => service.id === id) })),
+    }));
+    const items = visible.flatMap(group => group.sites.flatMap(({ item }) => item ? [item] : []));
+    const bad = items.filter(item => item.level === 'bad').length;
+    const warn = items.filter(item => item.level === 'warn' || (item.level === 'ok' && (ms(item.ms) ?? 0) > 300)).length;
+    const scanning = screen.task === 'scan';
+    const testing = visible.some(group => group.sites.some(({ id }) => id === screen.task));
+    const count = [bad ? bad + ' 项未通过' : '', warn ? warn + ' 项需留意' : ''].filter(Boolean).join(' · ');
+    return `<section class="services" aria-labelledby="services-title">
+    <div class="section-head wrap">
+      <div class="services-title"><h2 id="services-title">${(0, icons_ts_1.icon)('activity')} 服务连通性</h2><p>点击服务可单独重测</p></div>
+      <span role="status" class="${scanning || testing ? 'muted' : bad ? 'bad' : warn ? 'warn' : ''}">${scanning ? '检测中…' : testing ? '正在重测…' : count}</span>
+    </div>
+    ${visible.map(group => `<div class="service-group"><h3>${group.name}</h3><div class="service-grid">
+      ${group.sites.map(({ id, name, item }) => serviceCard(id, name, item, screen)).join('')}
+    </div></div>`).join('')}
+  </section>`;
+}
+function historyRow(item, masked) {
+    return `<li><time>${html(time(item.at))}</time><strong>${item.score ?? '无评分'}${item.score == null ? '' : ' 分'}</strong>
+    <span class="mono">${text(item.ip, masked)}</span><span>${text([item.location, item.nature, item.route].filter(Boolean).join(' · '), masked)}</span></li>`;
+}
+function history(screen) {
+    const { history, masked } = screen.state;
+    const disabled = disable(Boolean(screen.task));
+    return `<footer class="history">
+    <div class="history-head">
+      <button type="button" data-action="history" class="disclosure" ${toggle(screen.historyOpen)} aria-controls="history-details">历史对比 · ${history.length}${(0, icons_ts_1.icon)('chevron')}</button>
+      <button type="button" class="icon-button close" data-action="close" aria-label="关闭 IP 检测" title="关闭（Esc）">${(0, icons_ts_1.icon)('close')}</button>
+    </div>
+    ${screen.historyOpen ? `<div id="history-details">${history.length ? `<ul>${history.map(item => historyRow(item, masked)).join('')}</ul>
+      <div class="history-actions">${screen.confirming
+        ? `<span>清空检测报告和历史记录？</span><button data-action="cancel" type="button">取消</button><button class="bad" data-action="clear" type="button"${disabled}>确认清空</button>`
+        : `<button data-action="confirm" type="button"${disabled}>清空记录</button>`}</div>` : '<p>暂无检测记录</p>'}</div>` : ''}
+  </footer>`;
+}
+function renderContent(screen) {
+    const { masked, report } = screen.state;
+    const scan = screen.task === 'scan';
+    return `${hero(screen)}
+  ${screen.scoreOpen && report && !scan ? scoreDetails(report, masked) : ''}
+  ${screen.error ? `<p class="error" role="alert">${html(screen.error)}</p>` : ''}
+  ${screen.notice ? `<p class="notice" role="status">${html(screen.notice)}</p>` : ''}
+  ${report || scan ? networkGrid(report, masked, scan) + riskSection(report, masked, screen.riskOpen) + services(screen) : ''}
+  ${history(screen)}`;
+}
+function mountDashboard(root, bridge) {
+    const screen = {
+        state: { masked: true, report: null, history: [] }, task: '', error: '', notice: '',
+        riskOpen: false, historyOpen: false, scoreOpen: false, confirming: false,
+    };
+    let focus;
+    root.innerHTML = `<div class="scroll-shell">
+      <div class="dashboard-scroll" role="region" aria-label="IP 检测报告">
+        <div class="dashboard-content"></div>
+      </div>
+      <div class="scroll-rail" aria-hidden="true" hidden><div class="scroll-thumb"></div></div>
+    </div>`;
+    const viewport = root.querySelector('.dashboard-scroll');
+    const content = root.querySelector('.dashboard-content');
+    const rail = root.querySelector('.scroll-rail');
+    const thumb = root.querySelector('.scroll-thumb');
+    (0, scrollbar_ts_1.mountScrollbar)(viewport, content, rail, thumb);
+    let disposed = false;
+    let visible = !window.ipPrewarm;
+    let session = 0;
+    let refreshQueued = false;
+    let preferredHeight = 0;
+    function measure() {
+        if (!visible && screen.task === 'load')
+            return;
+        const height = Math.ceil(content.getBoundingClientRect().height);
+        if (height <= 0 || height === preferredHeight)
+            return;
+        preferredHeight = height;
+        void bridge.resize(height).catch(() => { });
+    }
+    const sizeObserver = new ResizeObserver(measure);
+    sizeObserver.observe(content);
+    function paint() {
+        if (disposed)
+            return;
+        content.innerHTML = renderContent(screen);
+        if (window.ipPrewarm)
+            measure();
+        if (!visible || !focus)
+            return;
+        Array.from(root.querySelectorAll('button[data-action]'))
+            .find(button => button.dataset.action === focus?.action && button.dataset.id === focus?.id && !button.disabled)
+            ?.focus({ preventScroll: true });
+    }
+    async function run(task, failure, request) {
+        if (screen.task)
+            return;
+        const started = session;
+        screen.task = task;
+        screen.error = '';
+        screen.notice = '';
+        paint();
+        try {
+            const state = await request();
+            if (disposed)
+                return;
+            screen.state = visible && started === session ? state : { ...state, masked: true };
+            screen.confirming = false;
+        }
+        catch {
+            if (visible && started === session)
+                screen.error = failure;
+        }
+        finally {
+            screen.task = '';
+            if (refreshQueued)
+                refresh();
+            else
+                paint();
+        }
+    }
+    function load() {
+        void run('load', '读取检测记录失败，请重试。', () => bridge.request('ip.get'));
+    }
+    // Keep a single worker request in flight, even across hide/show during a scan.
+    function refresh() {
+        refreshQueued = Boolean(screen.task);
+        if (!refreshQueued)
+            void run('refresh', '读取检测记录失败，请重试。', () => bridge.request('ip.get'));
+    }
+    if (window.ipPrewarm) {
+        window.addEventListener('ip-hide', () => {
+            visible = false;
+            session++;
+            refreshQueued = false;
+            focus = undefined;
+            screen.state.masked = true;
+            screen.scoreOpen = screen.riskOpen = screen.historyOpen = screen.confirming = false;
+            screen.notice = screen.error = '';
+            window.getSelection()?.removeAllRanges();
+            viewport.scrollTop = 0;
+            paint();
+        });
+        window.addEventListener('ip-show', () => {
+            visible = true;
+            session++;
+            refresh();
+        });
+    }
+    async function copy(id) {
+        const started = session;
+        const entry = screen.state.report?.network.find(item => item.name === id);
+        if (screen.task || screen.state.masked !== false || !entry || !(0, model_ts_1.isAddress)(entry.value))
+            return;
+        try {
+            await bridge.copy(id, entry.value);
+            if (started !== session)
+                return;
+            screen.notice = '已复制 ' + id;
+        }
+        catch {
+            if (started !== session)
+                return;
+            screen.notice = '宿主未允许写入剪贴板，可按系统复制快捷键复制选中的地址。';
+            paint();
+            const value = Array.from(root.querySelectorAll('.copy'))
+                .find(button => button.dataset.id === id)?.previousElementSibling;
+            const selection = window.getSelection();
+            if (value && selection && !screen.state.masked) {
+                const range = document.createRange();
+                range.selectNodeContents(value);
+                selection.removeAllRanges();
+                selection.addRange(range);
+            }
+            return;
+        }
+        paint();
+    }
+    root.addEventListener('click', event => {
+        if (!visible || !(event.target instanceof Element))
+            return;
+        const button = event.target.closest('button[data-action]');
+        if (!button || button.disabled)
+            return;
+        const { action, id } = button.dataset;
+        if (!action)
+            return;
+        focus = { action, id };
+        switch (action) {
+            case 'close':
+                void bridge.close();
+                return;
+            case 'risk':
+                screen.riskOpen = !screen.riskOpen;
+                break;
+            case 'history':
+                screen.historyOpen = !screen.historyOpen;
+                screen.confirming = false;
+                break;
+            case 'score':
+                screen.scoreOpen = !screen.scoreOpen;
+                break;
+            case 'confirm':
+                screen.confirming = true;
+                focus = { action: 'cancel' };
+                break;
+            case 'cancel':
+                screen.confirming = false;
+                focus = { action: 'confirm' };
+                break;
+            case 'copy':
+                if (id)
+                    void copy(id);
+                return;
+            case 'load':
+                focus = { action: 'scan' };
+                load();
+                return;
+            case 'mask':
+                void run('mask', '更新遮罩失败，请重试。', () => bridge.request('ip.mask', { masked: !screen.state.masked }));
+                return;
+            case 'scan':
+                void run('scan', '检测失败，请稍后重试。', () => bridge.request('ip.scan'));
+                return;
+            case 'clear':
+                focus = { action: 'history' };
+                void run('clear', '清空记录失败，请重试。', () => bridge.request('ip.clear'));
+                return;
+            case 'retest':
+                if (id)
+                    void run(id, '服务重测失败，请稍后重试。', () => bridge.request('ip.retest', { id }));
+                return;
+        }
+        paint();
+    });
+    function onKeyDown(event) {
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            void bridge.close();
+        }
+    }
+    document.addEventListener('keydown', onKeyDown);
+    load();
+    return () => {
+        disposed = true;
+        visible = false;
+        session++;
+        screen.state = { masked: true, report: null, history: [] };
+        sizeObserver.disconnect();
+        document.removeEventListener('keydown', onKeyDown);
+        window.getSelection()?.removeAllRanges();
+        content.replaceChildren();
+    };
+}
+
+},
+"./main.js": function(module, exports, require) {
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+require("./appearance.js");
+const bridge_ts_1 = require("./bridge.js");
+const view_ts_1 = require("./view.js");
+const root = document.querySelector('#dashboard');
+if (root)
+    (0, view_ts_1.mountDashboard)(root, bridge_ts_1.nativeBridge);
+
+},
+"./bridge.js": function(module, exports, require) {
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.nativeBridge = void 0;
+async function post(message) {
+    const handler = window.webkit?.messageHandlers?.ipPopover;
+    if (!handler)
+        throw Error('原生面板连接不可用');
+    return handler.postMessage(message);
+}
+exports.nativeBridge = {
+    async request(method, ...[input]) {
+        return await post(input === undefined ? { method } : { method, input });
+    },
+    async copy(name) { await post({ action: 'copy', name }); },
+    async close() { await post({ action: 'close' }); },
+    async resize(height) { await post({ action: 'layout', height }); },
+};
+
+} };
+  const cache = Object.create(null);
+  function require(name) {
+    if (cache[name]) return cache[name].exports;
+    if (!Object.hasOwn(modules, name)) throw Error('Unknown local module');
+    const module = { exports: {} };
+    cache[name] = module;
+    modules[name](module, module.exports, require);
+    return module.exports;
+  }
+  require('./main.js');
+})();</script>
+</body>
+</html>
