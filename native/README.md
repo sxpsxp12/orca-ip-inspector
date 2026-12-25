@@ -4,7 +4,7 @@
 
 ## 维护者构建
 
-在 macOS 上运行 `./native/build.sh`。脚本使用 TypeScript 5.9、Node.js 和 Swift 6，分别编译 arm64 与 x86_64，合并并验证两个架构的本地签名后替换 `native/IPPopover`。原生目标系统为 macOS 14 及以上。将可执行文件和 `native/web/index.html` 保留在默认相对位置。运行 `./native/build.sh --web-only` 可以单独更新两种运行页面和离线预览。
+市场版只包含源码和网页，不包含原生可执行文件。需要原生浮窗时，在本地开发目录的插件根目录运行 `./native/build.sh`。脚本使用 TypeScript 5.9、Node.js 和 Swift 6，分别编译 arm64 与 x86_64，合并并验证两个架构的本地签名后替换 `native/IPPopover`。原生目标系统为 macOS 14 及以上。将可执行文件和 `native/web/index.html` 保留在默认相对位置。运行 `./native/build.sh --web-only` 可以单独更新两种运行页面和离线预览。
 
 构建后可在插件根目录执行以下离线检查。
 
@@ -17,7 +17,7 @@ orca plugin test . --json
 orca plugin check . --json
 ```
 
-## Windows、Linux 和 macOS 浏览器回退
+## 跨平台浏览器窗口
 
 `native/web/portable.html` 内嵌脚本、样式和图标，安装包直接携带该文件即可。运行时由 worker 在用户点击入口后从临时回环服务的 `GET /` 返回页面。支持 CSS 容器查询与 `color-mix()` 的浏览器可使用约 530 × 740 的应用窗口，普通标签页中面板居中且最大宽度为 530 px。
 

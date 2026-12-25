@@ -2,7 +2,8 @@
   "manifestVersion": 2,
   "id": "ip-inspector",
   "name": "IP 检测",
-  "version": "0.2.0",
+  "version": "0.2.1",
+  "license": "MIT",
   "description": "检测公网出口、DNS、IPv6、IP 风险及服务连通性。仅在手动检测时联网。",
   "engines": {
     "orca": ">=1.4.321"

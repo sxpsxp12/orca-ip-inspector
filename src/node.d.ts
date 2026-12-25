@@ -32,6 +32,7 @@ declare module 'node:url' {
   export function pathToFileURL(path: string): URL
 }
 declare module 'node:fs' {
+  export function existsSync(path: string): boolean
   export function watchFile(path: string, options: { interval: number; persistent: boolean }, callback: () => void): void
   export function unwatchFile(path: string, callback: () => void): void
 }

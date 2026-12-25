@@ -3,7 +3,7 @@ import type { State } from './protocol'
 import { scan, summary } from './scan'
 import { routing, service } from './probe'
 import { score } from './risk'
-import { createPopover, type Actions } from './open'
+import { localPopover, type Actions } from './open'
 import { observeAppearance } from './theme'
 import { device } from './platform'
 import { createPortable } from './portable'
@@ -20,7 +20,7 @@ export function deactivate() {
 
 export default function activate(orca: OrcaWorkerApi) {
   const actions = registerRequests(orca)
-  let native = device.mac ? createPopover(actions) : undefined
+  let native = device.mac ? localPopover(actions) : undefined
   const browser = createPortable(actions)
   popover = { close() {
     native?.close()

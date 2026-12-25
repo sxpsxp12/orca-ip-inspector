@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import type { State } from './protocol'
@@ -30,8 +31,13 @@ export async function dispatch(actions: Actions, method: unknown, input: unknown
   throw Error('无效的检测请求')
 }
 
+const executable = fileURLToPath(new URL('../native/IPPopover', import.meta.url))
+
+export function localPopover(actions: Actions) {
+  return existsSync(executable) ? createPopover(actions) : undefined
+}
+
 function launchPopover() {
-  const executable = fileURLToPath(new URL('../native/IPPopover', import.meta.url))
   return spawn(executable, ['--prewarm'], { stdio: ['pipe', 'pipe', 'ignore'] })
 }
 
